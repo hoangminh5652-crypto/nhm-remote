@@ -156,16 +156,24 @@
   }
 
   // Keo ngon tay/chuot = di chuyen con tro lien tuc (nhu vuot tren trackpad).
-  // Cham roi nha ra ma khong di chuyen = click. Throttle de khong lam ngap WebSocket.
+  // Cham roi nha ra ma khong di chuyen (qua nguong) = click. Throttle de khong lam ngap WebSocket.
+  // Luu y: ngon tay cham man hinh luon rung nhe vai pixel dù nguoi dung tuong la dung yen,
+  // nen phai co nguong toi thieu truoc khi coi la "keo" - neu khong moi lan cham deu bi
+  // hieu nham thanh keo va KHONG BAO GIO click duoc.
   let dragging = false;
   let moved = false;
+  let startClientX = 0;
+  let startClientY = 0;
   let lastMoveSentAt = 0;
   const MOVE_THROTTLE_MS = 33; // ~30 lan/giay
+  const MOVE_THRESHOLD_PX = 8; // di chuyen duoi nguong nay van tinh la 1 cai cham (click)
 
   screenWrap.addEventListener('pointerdown', (e) => {
     e.preventDefault();
     dragging = true;
     moved = false;
+    startClientX = e.clientX;
+    startClientY = e.clientY;
     try { screenWrap.setPointerCapture(e.pointerId); } catch (err) { /* bo qua */ }
     const { x, y } = posToPercent(e.clientX, e.clientY);
     sendWs({ type: 'move', x, y, screen: currentScreen });
@@ -175,10 +183,13 @@
   screenWrap.addEventListener('pointermove', (e) => {
     if (!dragging) return;
     e.preventDefault();
+
+    const dist = Math.hypot(e.clientX - startClientX, e.clientY - startClientY);
+    if (dist > MOVE_THRESHOLD_PX) moved = true;
+
     const now = Date.now();
     if (now - lastMoveSentAt < MOVE_THROTTLE_MS) return;
     lastMoveSentAt = now;
-    moved = true;
     const { x, y } = posToPercent(e.clientX, e.clientY);
     sendWs({ type: 'move', x, y, screen: currentScreen });
   });
