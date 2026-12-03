@@ -155,80 +155,143 @@
     return { x, y };
   }
 
-  // Keo ngon tay/chuot = di chuyen con tro lien tuc (nhu vuot tren trackpad).
-  // Cham roi nha ra ma khong di chuyen (qua nguong) = click. Throttle de khong lam ngap WebSocket.
-  // Luu y: ngon tay cham man hinh luon rung nhe vai pixel dù nguoi dung tuong la dung yen,
-  // nen phai co nguong toi thieu truoc khi coi la "keo" - neu khong moi lan cham deu bi
-  // hieu nham thanh keo va KHONG BAO GIO click duoc.
-  let dragging = false;
+  // Bo cu chi cham chuan nhu cac app remote desktop (TeamViewer/AnyDesk):
+  //   - Cham 1 ngon, nha ra khong di chuyen       -> click trai
+  //   - Giu 1 ngon ~0.5s khong di chuyen            -> click phai
+  //   - Keo 1 ngon (di chuyen qua nguong)           -> di chuyen con tro
+  //   - Keo 2 ngon                                   -> cuon trang
+  // Ngon tay cham man hinh luon rung nhe vai pixel du nguoi dung tuong la dung yen, nen
+  // can nguong toi thieu truoc khi tinh la "da di chuyen", neu khong se khong bao gio
+  // click duoc va long-press cung khong bao gio kich hoat.
+  const MOVE_THROTTLE_MS = 33; // ~30 lan/giay
+  const MOVE_THRESHOLD_PX = 8; // di chuyen duoi nguong nay van tinh la 1 cai cham
+  const LONG_PRESS_MS = 500;
+  const SCROLL_STEP_PX = 18; // vuot ngang nay (theo pixel man hinh) tinh la 1 nac cuon
+
+  const activePointers = new Map(); // pointerId -> {x, y}
+  let dragging = false;       // dang theo doi cu chi 1 ngon (click/giu/keo)
   let moved = false;
+  let longPressFired = false;
   let startClientX = 0;
   let startClientY = 0;
   let lastMoveSentAt = 0;
-  const MOVE_THROTTLE_MS = 33; // ~30 lan/giay
-  const MOVE_THRESHOLD_PX = 8; // di chuyen duoi nguong nay van tinh la 1 cai cham (click)
-
-  // Giu tay (long-press) khong di chuyen = chuot phai, giong cac app remote desktop khac.
   let longPressTimer = null;
-  let longPressFired = false;
-  const LONG_PRESS_MS = 500;
+
+  let scrollMode = false;     // dang trong cu chi cuon 2 ngon
+  let scrollLastY = 0;
 
   function clearLongPressTimer() {
     if (longPressTimer) { clearTimeout(longPressTimer); longPressTimer = null; }
   }
 
-  screenWrap.addEventListener('pointerdown', (e) => {
-    e.preventDefault();
+  function averagePointerY() {
+    const pts = Array.from(activePointers.values());
+    return pts.reduce((sum, p) => sum + p.y, 0) / pts.length;
+  }
+
+  function startSingleFingerGesture(e) {
     dragging = true;
     moved = false;
     longPressFired = false;
     startClientX = e.clientX;
     startClientY = e.clientY;
-    try { screenWrap.setPointerCapture(e.pointerId); } catch (err) { /* bo qua */ }
     const { x, y } = posToPercent(e.clientX, e.clientY);
     sendWs({ type: 'move', x, y, screen: currentScreen });
     lastMoveSentAt = Date.now();
 
     clearLongPressTimer();
     longPressTimer = setTimeout(() => {
-      if (!dragging || moved) return;
+      if (!dragging || moved || activePointers.size !== 1) return;
       longPressFired = true;
       sendWs({ type: 'click', button: 'right' });
       toast('Chuot phai');
       if (navigator.vibrate) { try { navigator.vibrate(25); } catch (err) { /* bo qua */ } }
     }, LONG_PRESS_MS);
+  }
+
+  function cancelSingleFingerGesture() {
+    dragging = false;
+    moved = false;
+    clearLongPressTimer();
+  }
+
+  screenWrap.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    try { screenWrap.setPointerCapture(e.pointerId); } catch (err) { /* bo qua */ }
+    activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+    if (activePointers.size === 1) {
+      startSingleFingerGesture(e);
+    } else if (activePointers.size === 2) {
+      // Chuyen sang che do cuon 2 ngon: huy moi click/keo 1 ngon dang cho.
+      cancelSingleFingerGesture();
+      scrollMode = true;
+      scrollLastY = averagePointerY();
+    } else {
+      // Tu 3 ngon tro len: khong ho tro, bo qua de tranh hanh vi la.
+      cancelSingleFingerGesture();
+      scrollMode = false;
+    }
   });
 
   screenWrap.addEventListener('pointermove', (e) => {
-    if (!dragging) return;
+    if (!activePointers.has(e.pointerId)) return;
+    activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     e.preventDefault();
 
-    const dist = Math.hypot(e.clientX - startClientX, e.clientY - startClientY);
-    if (dist > MOVE_THRESHOLD_PX) {
-      moved = true;
-      clearLongPressTimer();
+    if (scrollMode && activePointers.size === 2) {
+      const avgY = averagePointerY();
+      const deltaPx = avgY - scrollLastY;
+      if (Math.abs(deltaPx) >= SCROLL_STEP_PX) {
+        // Vuot len (deltaPx am) = cuon xuong noi dung ben duoi, giong cuon tu nhien tren dien thoai.
+        sendWs({ type: 'scroll', delta: deltaPx < 0 ? -60 : 60 });
+        scrollLastY = avgY;
+      }
+      return;
     }
 
-    const now = Date.now();
-    if (now - lastMoveSentAt < MOVE_THROTTLE_MS) return;
-    lastMoveSentAt = now;
-    const { x, y } = posToPercent(e.clientX, e.clientY);
-    sendWs({ type: 'move', x, y, screen: currentScreen });
+    if (dragging && activePointers.size === 1) {
+      const dist = Math.hypot(e.clientX - startClientX, e.clientY - startClientY);
+      if (dist > MOVE_THRESHOLD_PX) {
+        moved = true;
+        clearLongPressTimer();
+      }
+
+      const now = Date.now();
+      if (now - lastMoveSentAt < MOVE_THROTTLE_MS) return;
+      lastMoveSentAt = now;
+      const { x, y } = posToPercent(e.clientX, e.clientY);
+      sendWs({ type: 'move', x, y, screen: currentScreen });
+    }
   });
 
-  function endDrag(e) {
-    if (!dragging) return;
-    dragging = false;
-    clearLongPressTimer();
-    const { x, y } = posToPercent(e.clientX, e.clientY);
-    sendWs({ type: 'move', x, y, screen: currentScreen });
-    if (!moved && !longPressFired) {
-      sendWs({ type: 'click', button: 'left' });
+  function endPointer(e) {
+    const wasScrolling = scrollMode;
+    const hadSingleGesture = dragging;
+    activePointers.delete(e.pointerId);
+
+    if (activePointers.size === 0) {
+      if (wasScrolling) {
+        scrollMode = false;
+      } else if (hadSingleGesture) {
+        dragging = false;
+        clearLongPressTimer();
+        const { x, y } = posToPercent(e.clientX, e.clientY);
+        sendWs({ type: 'move', x, y, screen: currentScreen });
+        if (!moved && !longPressFired) {
+          sendWs({ type: 'click', button: 'left' });
+        }
+      }
+    } else {
+      // Con lai 1 ngon sau khi vua cuon 2 ngon: khong tu dong chuyen sang click,
+      // tranh bam nham khi nguoi dung chi dang nhac bot 1 ngon ra.
+      cancelSingleFingerGesture();
+      scrollMode = false;
     }
   }
 
-  screenWrap.addEventListener('pointerup', endDrag);
-  screenWrap.addEventListener('pointercancel', () => { dragging = false; clearLongPressTimer(); });
+  screenWrap.addEventListener('pointerup', endPointer);
+  screenWrap.addEventListener('pointercancel', endPointer);
 
   screenWrap.addEventListener('contextmenu', (e) => {
     e.preventDefault();
