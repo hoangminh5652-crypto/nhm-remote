@@ -8,7 +8,11 @@ internal static class Program
     [STAThread]
     private static void Main(string[] args)
     {
-        Application.SetHighDpiMode(HighDpiMode.SystemAware);
+        // Per-Monitor V2: can thiet de toa do GetCursorInfo/SetCursorPos/CopyFromScreen
+        // khop chinh xac voi pixel that cua man hinh khi Windows dang dung ti le phong
+        // to (125%/150%...). Neu khong, con tro chuot co the bi ve sai vi tri (thap chi
+        // ra ngoai vung anh) tren may dang bat DPI scaling - rat pho bien tren laptop/PC.
+        Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
 
