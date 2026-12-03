@@ -2,6 +2,7 @@ using System.Drawing;
 using System.Drawing.Imaging;
 using System.Runtime.Versioning;
 using System.Windows.Forms;
+using NhmRemote.Native;
 
 namespace NhmRemote.Services;
 
@@ -42,6 +43,7 @@ public class ScreenCaptureService
         using (var g = Graphics.FromImage(bitmap))
         {
             g.CopyFromScreen(bounds.X, bounds.Y, 0, 0, bounds.Size, CopyPixelOperation.SourceCopy);
+            DrawCursor(g, bounds);
         }
 
         using var ms = new MemoryStream();
@@ -58,10 +60,45 @@ public class ScreenCaptureService
         using (var g = Graphics.FromImage(bitmap))
         {
             g.CopyFromScreen(bounds.X, bounds.Y, 0, 0, bounds.Size, CopyPixelOperation.SourceCopy);
+            DrawCursor(g, bounds);
         }
         using var ms = new MemoryStream();
         bitmap.Save(ms, ImageFormat.Png);
         return ms.ToArray();
+    }
+
+    /// <summary>
+    /// CopyFromScreen (GDI BitBlt) khong bao gom con tro chuot trong anh chup - Windows
+    /// ve con tro bang 1 co che rieng. Phai tu lay icon con tro hien tai (GetCursorInfo)
+    /// va ve len tren anh, dung dung diem "hotspot" (vd dau mui ten) de khop voi vi tri that.
+    /// </summary>
+    private static void DrawCursor(Graphics g, Rectangle bounds)
+    {
+        try
+        {
+            if (!Win32.GetCursorInfo(out var cursorInfo)) return;
+            if (cursorInfo.flags != Win32.CursorShowing || cursorInfo.hCursor == IntPtr.Zero) return;
+
+            int x = cursorInfo.ptScreenPos.x - bounds.X;
+            int y = cursorInfo.ptScreenPos.y - bounds.Y;
+
+            using var icon = Icon.FromHandle(cursorInfo.hCursor);
+
+            if (Win32.GetIconInfo(cursorInfo.hCursor, out var iconInfo))
+            {
+                if (iconInfo.hbmMask != IntPtr.Zero) Win32.DeleteObject(iconInfo.hbmMask);
+                if (iconInfo.hbmColor != IntPtr.Zero) Win32.DeleteObject(iconInfo.hbmColor);
+                g.DrawIcon(icon, x - iconInfo.xHotspot, y - iconInfo.yHotspot);
+            }
+            else
+            {
+                g.DrawIcon(icon, x, y);
+            }
+        }
+        catch
+        {
+            // Khong ve duoc con tro (hiem khi xay ra) -> van tra ve anh man hinh binh thuong
+        }
     }
 }
 

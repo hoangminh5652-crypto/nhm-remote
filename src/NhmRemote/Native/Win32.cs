@@ -21,6 +21,46 @@ internal static class Win32
     [DllImport("user32.dll")]
     public static extern int GetSystemMetrics(int nIndex);
 
+    // --- Ve con tro chuot vao anh chup man hinh: CopyFromScreen (GDI BitBlt) KHONG
+    // tu dong bao gom con tro (no duoc ve boi 1 lop phan cung/phan mem rieng), nen phai
+    // tu lay thong tin con tro hien tai va ve de len tren anh.
+    [DllImport("user32.dll")]
+    public static extern bool GetCursorInfo(out CURSORINFO pci);
+
+    [DllImport("user32.dll")]
+    public static extern bool GetIconInfo(IntPtr hIcon, out ICONINFO piconinfo);
+
+    [DllImport("gdi32.dll")]
+    public static extern bool DeleteObject(IntPtr hObject);
+
+    public const int CursorShowing = 0x00000001;
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct POINT
+    {
+        public int x;
+        public int y;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct CURSORINFO
+    {
+        public int cbSize;
+        public int flags;
+        public IntPtr hCursor;
+        public POINT ptScreenPos;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct ICONINFO
+    {
+        public bool fIcon;
+        public int xHotspot;
+        public int yHotspot;
+        public IntPtr hbmMask;
+        public IntPtr hbmColor;
+    }
+
     [DllImport("kernel32.dll")]
     public static extern bool GetSystemTimes(
         out System.Runtime.InteropServices.ComTypes.FILETIME lpIdleTime,
