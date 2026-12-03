@@ -168,16 +168,35 @@
   const MOVE_THROTTLE_MS = 33; // ~30 lan/giay
   const MOVE_THRESHOLD_PX = 8; // di chuyen duoi nguong nay van tinh la 1 cai cham (click)
 
+  // Giu tay (long-press) khong di chuyen = chuot phai, giong cac app remote desktop khac.
+  let longPressTimer = null;
+  let longPressFired = false;
+  const LONG_PRESS_MS = 500;
+
+  function clearLongPressTimer() {
+    if (longPressTimer) { clearTimeout(longPressTimer); longPressTimer = null; }
+  }
+
   screenWrap.addEventListener('pointerdown', (e) => {
     e.preventDefault();
     dragging = true;
     moved = false;
+    longPressFired = false;
     startClientX = e.clientX;
     startClientY = e.clientY;
     try { screenWrap.setPointerCapture(e.pointerId); } catch (err) { /* bo qua */ }
     const { x, y } = posToPercent(e.clientX, e.clientY);
     sendWs({ type: 'move', x, y, screen: currentScreen });
     lastMoveSentAt = Date.now();
+
+    clearLongPressTimer();
+    longPressTimer = setTimeout(() => {
+      if (!dragging || moved) return;
+      longPressFired = true;
+      sendWs({ type: 'click', button: 'right' });
+      toast('Chuot phai');
+      if (navigator.vibrate) { try { navigator.vibrate(25); } catch (err) { /* bo qua */ } }
+    }, LONG_PRESS_MS);
   });
 
   screenWrap.addEventListener('pointermove', (e) => {
@@ -185,7 +204,10 @@
     e.preventDefault();
 
     const dist = Math.hypot(e.clientX - startClientX, e.clientY - startClientY);
-    if (dist > MOVE_THRESHOLD_PX) moved = true;
+    if (dist > MOVE_THRESHOLD_PX) {
+      moved = true;
+      clearLongPressTimer();
+    }
 
     const now = Date.now();
     if (now - lastMoveSentAt < MOVE_THROTTLE_MS) return;
@@ -197,15 +219,16 @@
   function endDrag(e) {
     if (!dragging) return;
     dragging = false;
+    clearLongPressTimer();
     const { x, y } = posToPercent(e.clientX, e.clientY);
     sendWs({ type: 'move', x, y, screen: currentScreen });
-    if (!moved) {
+    if (!moved && !longPressFired) {
       sendWs({ type: 'click', button: 'left' });
     }
   }
 
   screenWrap.addEventListener('pointerup', endDrag);
-  screenWrap.addEventListener('pointercancel', () => { dragging = false; });
+  screenWrap.addEventListener('pointercancel', () => { dragging = false; clearLongPressTimer(); });
 
   screenWrap.addEventListener('contextmenu', (e) => {
     e.preventDefault();
