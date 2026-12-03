@@ -9,7 +9,7 @@ public class AppConfig
     public int Port { get; set; } = 8787;
     public bool StartWithWindows { get; set; } = true;
     public int JpegQuality { get; set; } = 55;
-    public int StreamFps { get; set; } = 10;
+    public int StreamFps { get; set; } = 15;
 
     public bool WatchdogInstalled { get; set; } = false;
     public bool WatchdogDeclinedOnce { get; set; } = false;

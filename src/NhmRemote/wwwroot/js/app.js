@@ -124,13 +124,46 @@
     return { x, y };
   }
 
-  let lastTap = 0;
+  // Keo ngon tay/chuot = di chuyen con tro lien tuc (nhu vuot tren trackpad).
+  // Cham roi nha ra ma khong di chuyen = click. Throttle de khong lam ngap WebSocket.
+  let dragging = false;
+  let moved = false;
+  let lastMoveSentAt = 0;
+  const MOVE_THROTTLE_MS = 33; // ~30 lan/giay
+
   screenWrap.addEventListener('pointerdown', (e) => {
     e.preventDefault();
+    dragging = true;
+    moved = false;
+    try { screenWrap.setPointerCapture(e.pointerId); } catch (err) { /* bo qua */ }
     const { x, y } = posToPercent(e.clientX, e.clientY);
     sendWs({ type: 'move', x, y });
-    sendWs({ type: 'click', button: 'left' });
+    lastMoveSentAt = Date.now();
   });
+
+  screenWrap.addEventListener('pointermove', (e) => {
+    if (!dragging) return;
+    e.preventDefault();
+    const now = Date.now();
+    if (now - lastMoveSentAt < MOVE_THROTTLE_MS) return;
+    lastMoveSentAt = now;
+    moved = true;
+    const { x, y } = posToPercent(e.clientX, e.clientY);
+    sendWs({ type: 'move', x, y });
+  });
+
+  function endDrag(e) {
+    if (!dragging) return;
+    dragging = false;
+    const { x, y } = posToPercent(e.clientX, e.clientY);
+    sendWs({ type: 'move', x, y });
+    if (!moved) {
+      sendWs({ type: 'click', button: 'left' });
+    }
+  }
+
+  screenWrap.addEventListener('pointerup', endDrag);
+  screenWrap.addEventListener('pointercancel', () => { dragging = false; });
 
   screenWrap.addEventListener('contextmenu', (e) => {
     e.preventDefault();
