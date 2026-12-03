@@ -14,6 +14,7 @@ public static class ApiEndpoints
     {
         MapAuth(app);
         MapInfo(app);
+        MapScreens(app);
         MapStream(app);
         MapInputWs(app);
         MapPower(app);
@@ -142,6 +143,17 @@ public static class ApiEndpoints
         });
     }
 
+    // ------------------------------------------------------------ Danh sach man hinh
+
+    private static void MapScreens(WebApplication app)
+    {
+        app.MapGet("/api/screens", IResult (HttpContext ctx, AuthService auth) =>
+        {
+            if (!RequireAuth(ctx, auth)) return Results.Unauthorized();
+            return Results.Json(ScreenCaptureService.GetScreens());
+        });
+    }
+
     // ------------------------------------------------------------ MJPEG stream
 
     private static void MapStream(WebApplication app)
@@ -150,6 +162,8 @@ public static class ApiEndpoints
             ConfigService config, AuthService auth) =>
         {
             if (!RequireAuth(ctx, auth)) return;
+
+            int screenIndex = int.TryParse(ctx.Request.Query["screen"], out var s) ? s : 0;
 
             ctx.Response.ContentType = "multipart/x-mixed-replace; boundary=nhmframe";
             ctx.Response.Headers.CacheControl = "no-cache";
@@ -161,7 +175,7 @@ public static class ApiEndpoints
                 while (!ctx.RequestAborted.IsCancellationRequested)
                 {
                     byte[]? jpeg = null;
-                    try { jpeg = capture.CaptureJpeg(config.Config.JpegQuality); }
+                    try { jpeg = capture.CaptureJpeg(config.Config.JpegQuality, screenIndex); }
                     catch { /* man hinh dang khoa hoac loi tam thoi, bo qua frame nay */ }
 
                     if (jpeg != null)
@@ -227,7 +241,7 @@ public static class ApiEndpoints
             switch (msg.Type)
             {
                 case "move":
-                    if (msg.X is { } x && msg.Y is { } y) input.MoveMouseAbsolutePercent(x, y);
+                    if (msg.X is { } x && msg.Y is { } y) input.MoveMouseAbsolutePercent(x, y, msg.Screen ?? 0);
                     break;
                 case "button":
                     if (msg.Button != null && msg.Down is { } down) input.MouseButton(msg.Button, down);
@@ -414,7 +428,8 @@ public static class ApiEndpoints
         app.MapGet("/api/screenshot.png", IResult (HttpContext ctx, AuthService auth, ScreenCaptureService capture) =>
         {
             if (!RequireAuth(ctx, auth)) return Results.Unauthorized();
-            byte[] png = capture.CapturePng();
+            int screenIndex = int.TryParse(ctx.Request.Query["screen"], out var s) ? s : 0;
+            byte[] png = capture.CapturePng(screenIndex);
             string name = $"nhm-remote-{DateTime.Now:yyyyMMdd-HHmmss}.png";
             return Results.File(png, "image/png", name);
         });

@@ -1,7 +1,7 @@
 using System.Drawing;
 using System.Drawing.Imaging;
 using System.Runtime.Versioning;
-using NhmRemote.Native;
+using System.Windows.Forms;
 
 namespace NhmRemote.Services;
 
@@ -11,20 +11,37 @@ public class ScreenCaptureService
     private static readonly ImageCodecInfo JpegCodec = ImageCodecInfo.GetImageEncoders()
         .First(c => c.FormatID == ImageFormat.Jpeg.Guid);
 
-    public (int Width, int Height) GetScreenSize()
+    public static List<ScreenInfo> GetScreens()
     {
-        int w = Win32.GetSystemMetrics(Win32.SM_CXSCREEN);
-        int h = Win32.GetSystemMetrics(Win32.SM_CYSCREEN);
-        return (w, h);
+        var screens = Screen.AllScreens;
+        var list = new List<ScreenInfo>();
+        for (int i = 0; i < screens.Length; i++)
+        {
+            list.Add(new ScreenInfo
+            {
+                Index = i,
+                Width = screens[i].Bounds.Width,
+                Height = screens[i].Bounds.Height,
+                Primary = screens[i].Primary
+            });
+        }
+        return list;
     }
 
-    public byte[] CaptureJpeg(int quality)
+    public static Rectangle GetScreenBounds(int screenIndex)
     {
-        var (w, h) = GetScreenSize();
-        using var bitmap = new Bitmap(w, h, PixelFormat.Format32bppRgb);
+        var screens = Screen.AllScreens;
+        if (screenIndex >= 0 && screenIndex < screens.Length) return screens[screenIndex].Bounds;
+        return Screen.PrimaryScreen?.Bounds ?? new Rectangle(0, 0, 1920, 1080);
+    }
+
+    public byte[] CaptureJpeg(int quality, int screenIndex)
+    {
+        var bounds = GetScreenBounds(screenIndex);
+        using var bitmap = new Bitmap(bounds.Width, bounds.Height, PixelFormat.Format32bppRgb);
         using (var g = Graphics.FromImage(bitmap))
         {
-            g.CopyFromScreen(0, 0, 0, 0, new Size(w, h), CopyPixelOperation.SourceCopy);
+            g.CopyFromScreen(bounds.X, bounds.Y, 0, 0, bounds.Size, CopyPixelOperation.SourceCopy);
         }
 
         using var ms = new MemoryStream();
@@ -34,16 +51,24 @@ public class ScreenCaptureService
         return ms.ToArray();
     }
 
-    public byte[] CapturePng()
+    public byte[] CapturePng(int screenIndex)
     {
-        var (w, h) = GetScreenSize();
-        using var bitmap = new Bitmap(w, h, PixelFormat.Format32bppRgb);
+        var bounds = GetScreenBounds(screenIndex);
+        using var bitmap = new Bitmap(bounds.Width, bounds.Height, PixelFormat.Format32bppRgb);
         using (var g = Graphics.FromImage(bitmap))
         {
-            g.CopyFromScreen(0, 0, 0, 0, new Size(w, h), CopyPixelOperation.SourceCopy);
+            g.CopyFromScreen(bounds.X, bounds.Y, 0, 0, bounds.Size, CopyPixelOperation.SourceCopy);
         }
         using var ms = new MemoryStream();
         bitmap.Save(ms, ImageFormat.Png);
         return ms.ToArray();
     }
+}
+
+public class ScreenInfo
+{
+    public int Index { get; set; }
+    public int Width { get; set; }
+    public int Height { get; set; }
+    public bool Primary { get; set; }
 }

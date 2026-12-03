@@ -87,13 +87,44 @@
   // ---------------- Screen stream + input (WebSocket) ----------------
   const screenImg = document.getElementById('screenImg');
   const screenWrap = document.getElementById('screenWrap');
+  const screenSelect = document.getElementById('screenSelect');
   let ws = null;
   let streaming = false;
+  let currentScreen = 0;
+
+  function currentStreamUrl() {
+    return `/api/stream.mjpg?screen=${currentScreen}&t=${Date.now()}`;
+  }
+
+  async function loadScreenList() {
+    try {
+      const res = await api('/api/screens');
+      const screens = await res.json();
+      screenSelect.innerHTML = '';
+      screens.forEach(s => {
+        const opt = document.createElement('option');
+        opt.value = s.index;
+        opt.textContent = `Man hinh ${s.index + 1}${s.primary ? ' (chinh)' : ''} - ${s.width}x${s.height}`;
+        screenSelect.appendChild(opt);
+      });
+      if (screens.length <= 1) {
+        screenSelect.style.display = 'none';
+      } else {
+        screenSelect.style.display = '';
+      }
+    } catch (e) { /* bo qua, van dung man hinh 0 mac dinh */ }
+  }
+
+  screenSelect.addEventListener('change', () => {
+    currentScreen = parseInt(screenSelect.value, 10) || 0;
+    if (streaming) screenImg.src = currentStreamUrl();
+  });
 
   function startStream() {
+    loadScreenList();
     if (streaming) return;
     streaming = true;
-    screenImg.src = '/api/stream.mjpg?t=' + Date.now();
+    screenImg.src = currentStreamUrl();
     connectWs();
   }
 
@@ -104,7 +135,7 @@
   }
 
   document.getElementById('btnRefreshStream').addEventListener('click', () => {
-    screenImg.src = '/api/stream.mjpg?t=' + Date.now();
+    screenImg.src = currentStreamUrl();
   });
 
   function connectWs() {
@@ -137,7 +168,7 @@
     moved = false;
     try { screenWrap.setPointerCapture(e.pointerId); } catch (err) { /* bo qua */ }
     const { x, y } = posToPercent(e.clientX, e.clientY);
-    sendWs({ type: 'move', x, y });
+    sendWs({ type: 'move', x, y, screen: currentScreen });
     lastMoveSentAt = Date.now();
   });
 
@@ -149,14 +180,14 @@
     lastMoveSentAt = now;
     moved = true;
     const { x, y } = posToPercent(e.clientX, e.clientY);
-    sendWs({ type: 'move', x, y });
+    sendWs({ type: 'move', x, y, screen: currentScreen });
   });
 
   function endDrag(e) {
     if (!dragging) return;
     dragging = false;
     const { x, y } = posToPercent(e.clientX, e.clientY);
-    sendWs({ type: 'move', x, y });
+    sendWs({ type: 'move', x, y, screen: currentScreen });
     if (!moved) {
       sendWs({ type: 'click', button: 'left' });
     }
@@ -168,7 +199,7 @@
   screenWrap.addEventListener('contextmenu', (e) => {
     e.preventDefault();
     const { x, y } = posToPercent(e.clientX, e.clientY);
-    sendWs({ type: 'move', x, y });
+    sendWs({ type: 'move', x, y, screen: currentScreen });
     sendWs({ type: 'click', button: 'right' });
   });
 

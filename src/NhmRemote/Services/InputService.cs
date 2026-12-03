@@ -7,12 +7,16 @@ namespace NhmRemote.Services;
 [SupportedOSPlatform("windows")]
 public class InputService
 {
-    public void MoveMouseAbsolutePercent(double xPct, double yPct)
+    /// <summary>
+    /// Di chuyen con tro theo % trong pham vi 1 man hinh cu the (ho tro nhieu man hinh).
+    /// SetCursorPos dung he toa do "virtual screen" cua Windows nen man hinh phu (co the
+    /// nam ben trai/tren man hinh chinh, toa do am) van hoat dong dung.
+    /// </summary>
+    public void MoveMouseAbsolutePercent(double xPct, double yPct, int screenIndex = 0)
     {
-        int screenW = Win32.GetSystemMetrics(Win32.SM_CXSCREEN);
-        int screenH = Win32.GetSystemMetrics(Win32.SM_CYSCREEN);
-        int x = (int)(Math.Clamp(xPct, 0, 1) * screenW);
-        int y = (int)(Math.Clamp(yPct, 0, 1) * screenH);
+        var bounds = ScreenCaptureService.GetScreenBounds(screenIndex);
+        int x = bounds.X + (int)(Math.Clamp(xPct, 0, 1) * bounds.Width);
+        int y = bounds.Y + (int)(Math.Clamp(yPct, 0, 1) * bounds.Height);
         Win32.SetCursorPos(x, y);
     }
 

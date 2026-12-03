@@ -14,5 +14,6 @@ public record InputMessage(
     ushort? Vk,
     bool? Down,
     string? Text,
-    ushort[]? Keys
+    ushort[]? Keys,
+    int? Screen
 );
