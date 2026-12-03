@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>NHM Remote - Dang nhap</title>
+<link rel="icon" href="icons/icon-32.png" />
+<link rel="apple-touch-icon" href="icons/icon-180.png" />
+<link rel="manifest" href="manifest.json" />
+<link rel="stylesheet" href="css/app.css" />
+</head>
+<body>
+  <div class="center-screen">
+    <div class="card">
+      <div class="logo-row">
+        <img src="icons/icon-192.png" alt="NHM Remote" />
+        <div>
+          <h1>NHM Remote</h1>
+          <p>Dieu khien may tinh tu xa</p>
+        </div>
+      </div>
+      <form id="loginForm">
+        <input type="password" id="password" placeholder="Nhap mat khau" autocomplete="current-password" autofocus />
+        <div class="error-msg" id="errorMsg"></div>
+        <button type="submit" class="primary" id="btnLogin">Dang nhap</button>
+      </form>
+    </div>
+  </div>
+  <script>
+    const form = document.getElementById('loginForm');
+    const errorMsg = document.getElementById('errorMsg');
+    const btnLogin = document.getElementById('btnLogin');
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      errorMsg.textContent = '';
+      btnLogin.disabled = true;
+      btnLogin.textContent = 'Dang kiem tra...';
+      try {
+        const password = document.getElementById('password').value;
+        const res = await fetch('/api/auth/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ password })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (res.ok && data.ok) {
+          window.location.href = '/app.html';
+        } else if (res.status === 429) {
+          errorMsg.textContent = `Sai qua nhieu lan. Vui long thu lai sau ${data.lockedSeconds || 900} giay.`;
+        } else {
+          errorMsg.textContent = data.error || 'Sai mat khau.';
+        }
+      } catch (err) {
+        errorMsg.textContent = 'Khong ket noi duoc may tinh. Kiem tra Tailscale/mang.';
+      } finally {
+        btnLogin.disabled = false;
+        btnLogin.textContent = 'Dang nhap';
+      }
+    });
+
+    fetch('/api/auth/state').then(r => r.json()).then(s => {
+      if (s.authenticated) window.location.href = '/app.html';
+    }).catch(() => {});
+  </script>
+</body>
+</html>

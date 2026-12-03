@@ -1,0 +1,46 @@
+name: Build NHM Remote
+
+on:
+  push:
+    branches: [ main ]
+    tags: [ 'v*' ]
+  workflow_dispatch: {}
+
+jobs:
+  build:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Publish NHM Remote (main app)
+        run: dotnet publish src/NhmRemote/NhmRemote.csproj -c Release -r win-x64 --self-contained true -o publish/app
+
+      - name: Publish NHM Remote Watchdog (service)
+        run: dotnet publish src/NhmRemote.Watchdog/NhmRemote.Watchdog.csproj -c Release -r win-x64 --self-contained true -o publish/watchdog
+
+      - name: Collect release files
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path release | Out-Null
+          Copy-Item publish/app/NHM-Remote.exe release/
+          Copy-Item publish/watchdog/NHM-Remote-Service.exe release/
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: nhm-remote-build
+          path: release/*
+
+      - name: Create GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: release/*
+          generate_release_notes: true

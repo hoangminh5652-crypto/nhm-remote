@@ -1,0 +1,290 @@
+(() => {
+  const toastEl = document.getElementById('toast');
+  function toast(msg) {
+    toastEl.textContent = msg;
+    toastEl.classList.add('show');
+    setTimeout(() => toastEl.classList.remove('show'), 1800);
+  }
+
+  async function api(path, options) {
+    const res = await fetch(path, Object.assign({ headers: { 'Content-Type': 'application/json' } }, options));
+    if (res.status === 401) {
+      window.location.href = '/index.html';
+      throw new Error('unauthorized');
+    }
+    return res;
+  }
+
+  // ---------------- Tabs ----------------
+  const tabBtns = document.querySelectorAll('.tab-btn');
+  const pages = document.querySelectorAll('.tab-page');
+  tabBtns.forEach(btn => {
+    btn.addEventListener('click', () => {
+      tabBtns.forEach(b => b.classList.remove('active'));
+      pages.forEach(p => p.classList.remove('active'));
+      btn.classList.add('active');
+      document.getElementById('page-' + btn.dataset.tab).classList.add('active');
+      if (btn.dataset.tab === 'control') startStream(); else stopStream();
+      if (btn.dataset.tab === 'log') loadLog();
+      if (btn.dataset.tab === 'tasks') loadShortcuts();
+    });
+  });
+
+  document.getElementById('btnLogout').addEventListener('click', async () => {
+    await api('/api/auth/logout', { method: 'POST' });
+    window.location.href = '/index.html';
+  });
+
+  // ---------------- Dashboard polling ----------------
+  function fmtUptime(seconds) {
+    const d = Math.floor(seconds / 86400);
+    const h = Math.floor((seconds % 86400) / 3600);
+    const m = Math.floor((seconds % 3600) / 60);
+    let out = '';
+    if (d > 0) out += d + ' ngay ';
+    out += h + ' gio ' + m + ' phut';
+    return out;
+  }
+
+  async function pollStatus() {
+    try {
+      const res = await api('/api/status');
+      const s = await res.json();
+      document.getElementById('statCpu').textContent = s.cpuPercent.toFixed(0) + '%';
+      document.getElementById('barCpu').style.width = Math.min(100, s.cpuPercent) + '%';
+
+      document.getElementById('statRam').textContent = `${s.ramUsedGb} / ${s.ramTotalGb} GB`;
+      document.getElementById('barRam').style.width = s.ramTotalGb ? Math.min(100, (s.ramUsedGb / s.ramTotalGb) * 100) + '%' : '0%';
+
+      if (s.diskFreeGb != null) {
+        document.getElementById('statDisk').textContent = `${s.diskFreeGb} / ${s.diskTotalGb} GB`;
+        const used = s.diskTotalGb - s.diskFreeGb;
+        document.getElementById('barDisk').style.width = Math.min(100, (used / s.diskTotalGb) * 100) + '%';
+      } else {
+        document.getElementById('statDisk').textContent = 'Khong ro';
+      }
+
+      document.getElementById('statBattery').textContent = s.batteryPercent != null
+        ? `${s.batteryPercent}% ${s.charging ? '(dang sac)' : ''}` : 'Khong co pin (PC)';
+
+      document.getElementById('statTemp').textContent = s.cpuTempC != null ? `${s.cpuTempC}°C` : 'Khong ro';
+      document.getElementById('statNet').textContent = `↑${s.netUpKBps} / ↓${s.netDownKBps} KB/s`;
+      document.getElementById('statUptime').textContent = fmtUptime(s.uptimeSeconds);
+      document.getElementById('statTailscale').textContent = s.tailscaleIp || 'Chua ket noi Tailscale';
+
+      document.getElementById('statusDot').style.background = '#22c55e';
+
+      const privacyBtn = document.getElementById('btnPrivacy');
+      privacyBtn.classList.toggle('privacy-on', s.privacyEnabled);
+      privacyBtn.textContent = s.privacyEnabled ? 'Che do rieng tu (DANG BAT)' : 'Che do rieng tu';
+    } catch (e) {
+      document.getElementById('statusDot').style.background = '#ef4444';
+    }
+  }
+  pollStatus();
+  setInterval(pollStatus, 3000);
+
+  // ---------------- Screen stream + input (WebSocket) ----------------
+  const screenImg = document.getElementById('screenImg');
+  const screenWrap = document.getElementById('screenWrap');
+  let ws = null;
+  let streaming = false;
+
+  function startStream() {
+    if (streaming) return;
+    streaming = true;
+    screenImg.src = '/api/stream.mjpg?t=' + Date.now();
+    connectWs();
+  }
+
+  function stopStream() {
+    streaming = false;
+    screenImg.src = '';
+    if (ws) { try { ws.close(); } catch (e) {} ws = null; }
+  }
+
+  document.getElementById('btnRefreshStream').addEventListener('click', () => {
+    screenImg.src = '/api/stream.mjpg?t=' + Date.now();
+  });
+
+  function connectWs() {
+    const proto = window.location.protocol === 'https:' ? 'wss' : 'ws';
+    ws = new WebSocket(`${proto}://${window.location.host}/ws/input`);
+    ws.onclose = () => { if (streaming) setTimeout(connectWs, 1500); };
+  }
+
+  function sendWs(obj) {
+    if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(obj));
+  }
+
+  function posToPercent(clientX, clientY) {
+    const rect = screenImg.getBoundingClientRect();
+    const x = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
+    const y = Math.min(1, Math.max(0, (clientY - rect.top) / rect.height));
+    return { x, y };
+  }
+
+  let lastTap = 0;
+  screenWrap.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    const { x, y } = posToPercent(e.clientX, e.clientY);
+    sendWs({ type: 'move', x, y });
+    sendWs({ type: 'click', button: 'left' });
+  });
+
+  screenWrap.addEventListener('contextmenu', (e) => {
+    e.preventDefault();
+    const { x, y } = posToPercent(e.clientX, e.clientY);
+    sendWs({ type: 'move', x, y });
+    sendWs({ type: 'click', button: 'right' });
+  });
+
+  document.getElementById('btnLeftClick').addEventListener('click', () => sendWs({ type: 'click', button: 'left' }));
+  document.getElementById('btnRightClick').addEventListener('click', () => sendWs({ type: 'click', button: 'right' }));
+  document.getElementById('btnScrollUp').addEventListener('click', () => sendWs({ type: 'scroll', delta: 120 }));
+  document.getElementById('btnScrollDown').addEventListener('click', () => sendWs({ type: 'scroll', delta: -120 }));
+  document.getElementById('btnCad').addEventListener('click', () => { sendWs({ type: 'cad' }); toast('Da gui Ctrl+Alt+Del'); });
+
+  document.getElementById('btnPrivacy').addEventListener('click', async () => {
+    const res = await api('/api/privacy');
+    const s = await res.json();
+    await api(`/api/privacy/${s.enabled ? 'off' : 'on'}`, { method: 'POST' });
+    toast(s.enabled ? 'Da tat che do rieng tu' : 'Da bat che do rieng tu');
+  });
+
+  const hiddenKeyboardInput = document.getElementById('hiddenKeyboardInput');
+  document.getElementById('btnKeyboard').addEventListener('click', () => {
+    hiddenKeyboardInput.style.opacity = '0';
+    hiddenKeyboardInput.focus();
+  });
+
+  const VK_MAP = {
+    Enter: 13, Backspace: 8, Tab: 9, Escape: 27, ArrowLeft: 37, ArrowUp: 38,
+    ArrowRight: 39, ArrowDown: 40, Delete: 46, ' ': 32
+  };
+  hiddenKeyboardInput.addEventListener('keydown', (e) => {
+    if (VK_MAP[e.key] !== undefined) {
+      e.preventDefault();
+      sendWs({ type: 'key', vk: VK_MAP[e.key], down: true });
+      sendWs({ type: 'key', vk: VK_MAP[e.key], down: false });
+    }
+  });
+  hiddenKeyboardInput.addEventListener('input', () => {
+    const text = hiddenKeyboardInput.value;
+    if (text) sendWs({ type: 'text', text });
+    hiddenKeyboardInput.value = '';
+  });
+
+  // ---------------- Tasks ----------------
+  document.querySelectorAll('.action-btn').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      const action = btn.dataset.action;
+      try {
+        switch (action) {
+          case 'lock': await api('/api/power/lock', { method: 'POST' }); toast('Da khoa man hinh'); break;
+          case 'sleep': await api('/api/power/sleep', { method: 'POST' }); toast('Dang vao che do ngu'); break;
+          case 'restart':
+            if (confirm('Khoi dong lai may tinh ngay bay gio?')) { await api('/api/power/restart', { method: 'POST' }); toast('Dang khoi dong lai...'); }
+            break;
+          case 'shutdown':
+            if (confirm('Tat may tinh ngay bay gio?')) { await api('/api/power/shutdown', { method: 'POST' }); toast('Dang tat may...'); }
+            break;
+          case 'volume-up': await api('/api/volume/up', { method: 'POST' }); break;
+          case 'volume-down': await api('/api/volume/down', { method: 'POST' }); break;
+          case 'volume-mute': await api('/api/volume/mute', { method: 'POST' }); toast('Da tat/mo tieng'); break;
+          case 'gamepad-disable': await api('/api/gamepad/disable', { method: 'POST' }); toast('Da gui lenh tat tay cam gan san'); break;
+          case 'gamepad-enable': await api('/api/gamepad/enable', { method: 'POST' }); toast('Da gui lenh bat lai tay cam gan san'); break;
+          case 'screenshot':
+            window.open('/api/screenshot.png', '_blank');
+            break;
+        }
+      } catch (e) { toast('Co loi xay ra'); }
+    });
+  });
+
+  document.getElementById('btnSchedule').addEventListener('click', async () => {
+    const minutes = parseInt(document.getElementById('scheduleMinutes').value, 10);
+    if (!minutes || minutes < 1) { toast('Nhap so phut hop le'); return; }
+    await api('/api/power/schedule', { method: 'POST', body: JSON.stringify({ minutes }) });
+    toast(`Da hen tat may sau ${minutes} phut`);
+  });
+  document.getElementById('btnCancelSchedule').addEventListener('click', async () => {
+    await api('/api/power/cancel-schedule', { method: 'POST' });
+    toast('Da huy hen gio tat may');
+  });
+
+  document.getElementById('btnGetClipboard').addEventListener('click', async () => {
+    const res = await api('/api/clipboard');
+    const data = await res.json();
+    document.getElementById('clipboardText').value = data.text || '';
+  });
+  document.getElementById('btnSetClipboard').addEventListener('click', async () => {
+    const text = document.getElementById('clipboardText').value;
+    await api('/api/clipboard', { method: 'POST', body: JSON.stringify({ text }) });
+    toast('Da gui vao clipboard cua PC');
+  });
+
+  async function loadShortcuts() {
+    const res = await api('/api/shortcuts');
+    const items = await res.json();
+    const list = document.getElementById('shortcutList');
+    list.innerHTML = '';
+    items.forEach(item => {
+      const row = document.createElement('div');
+      row.className = 'shortcut-item';
+      row.innerHTML = `<span>${item.name}</span>`;
+      const btnWrap = document.createElement('div');
+
+      const btnLaunch = document.createElement('button');
+      btnLaunch.textContent = 'Mo';
+      btnLaunch.className = 'secondary';
+      btnLaunch.style.marginRight = '6px';
+      btnLaunch.addEventListener('click', async () => {
+        await api(`/api/shortcuts/${item.id}/launch`, { method: 'POST' });
+        toast(`Dang mo ${item.name}`);
+      });
+
+      const btnDelete = document.createElement('button');
+      btnDelete.textContent = 'Xoa';
+      btnDelete.className = 'danger';
+      btnDelete.addEventListener('click', async () => {
+        await api(`/api/shortcuts/${item.id}`, { method: 'DELETE' });
+        loadShortcuts();
+      });
+
+      btnWrap.appendChild(btnLaunch);
+      btnWrap.appendChild(btnDelete);
+      row.appendChild(btnWrap);
+      list.appendChild(row);
+    });
+  }
+
+  document.getElementById('btnAddShortcut').addEventListener('click', async () => {
+    const name = document.getElementById('shortcutName').value.trim();
+    const path = document.getElementById('shortcutPath').value.trim();
+    if (!name || !path) { toast('Nhap day du ten va duong dan'); return; }
+    await api('/api/shortcuts', { method: 'POST', body: JSON.stringify({ name, path }) });
+    document.getElementById('shortcutName').value = '';
+    document.getElementById('shortcutPath').value = '';
+    loadShortcuts();
+  });
+
+  // ---------------- Login log ----------------
+  async function loadLog() {
+    const res = await api('/api/loginlog');
+    const items = await res.json();
+    const list = document.getElementById('logList');
+    list.innerHTML = '';
+    if (!items.length) {
+      list.innerHTML = '<div style="color:var(--text-dim); padding:12px;">Chua co lan dang nhap nao.</div>';
+      return;
+    }
+    items.forEach(item => {
+      const row = document.createElement('div');
+      row.className = 'log-entry ' + (item.success ? 'success' : 'fail');
+      const time = new Date(item.time).toLocaleString('vi-VN');
+      row.innerHTML = `<span>${item.ip}</span><span>${item.success ? 'Thanh cong' : 'Sai mat khau'} - ${time}</span>`;
+      list.appendChild(row);
+    });
+  }
+})();

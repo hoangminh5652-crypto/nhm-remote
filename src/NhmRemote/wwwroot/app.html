@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+<title>NHM Remote</title>
+<link rel="icon" href="icons/icon-32.png" />
+<link rel="apple-touch-icon" href="icons/icon-180.png" />
+<link rel="manifest" href="manifest.json" />
+<link rel="stylesheet" href="css/app.css" />
+</head>
+<body>
+<div class="app-shell">
+  <div class="topbar">
+    <div class="brand">
+      <img src="icons/icon-32.png" alt="" />
+      <span>NHM Remote</span>
+    </div>
+    <div>
+      <span class="status-dot" id="statusDot"></span>
+      <button class="secondary" id="btnLogout" style="padding:6px 10px;font-size:12px;">Dang xuat</button>
+    </div>
+  </div>
+
+  <main>
+    <section class="tab-page active" id="page-dashboard">
+      <div class="section-title">Tong quan may tinh</div>
+      <div class="grid-2">
+        <div class="stat-tile">
+          <div class="label">CPU</div>
+          <div class="value" id="statCpu">--%</div>
+          <div class="bar"><div class="bar-fill" id="barCpu" style="width:0%"></div></div>
+        </div>
+        <div class="stat-tile">
+          <div class="label">RAM</div>
+          <div class="value" id="statRam">-- GB</div>
+          <div class="bar"><div class="bar-fill" id="barRam" style="width:0%"></div></div>
+        </div>
+        <div class="stat-tile">
+          <div class="label">O dia</div>
+          <div class="value" id="statDisk">-- GB trong</div>
+          <div class="bar"><div class="bar-fill" id="barDisk" style="width:0%"></div></div>
+        </div>
+        <div class="stat-tile">
+          <div class="label">Pin</div>
+          <div class="value" id="statBattery">--</div>
+        </div>
+        <div class="stat-tile">
+          <div class="label">Nhiet do CPU</div>
+          <div class="value" id="statTemp">--</div>
+        </div>
+        <div class="stat-tile">
+          <div class="label">Mang (len/xuong)</div>
+          <div class="value" id="statNet">-- KB/s</div>
+        </div>
+        <div class="stat-tile">
+          <div class="label">Thoi gian hoat dong</div>
+          <div class="value" id="statUptime">--</div>
+        </div>
+        <div class="stat-tile">
+          <div class="label">Dia chi Tailscale</div>
+          <div class="value" id="statTailscale" style="font-size:14px;">--</div>
+        </div>
+      </div>
+    </section>
+
+    <section class="tab-page" id="page-control">
+      <div class="section-title">Man hinh may tinh (xem va dieu khien)</div>
+      <div class="control-toolbar">
+        <button id="btnRefreshStream">Lam moi</button>
+        <button id="btnKeyboard">Ban phim</button>
+        <button id="btnCad">Ctrl+Alt+Del</button>
+        <button id="btnPrivacy">Che do rieng tu</button>
+      </div>
+      <div class="screen-wrap" id="screenWrap">
+        <img id="screenImg" src="" alt="Man hinh" />
+      </div>
+      <input type="text" id="hiddenKeyboardInput" style="position:absolute; opacity:0; height:0; width:0;" />
+      <div class="section-title">Chuot / cuon</div>
+      <div class="control-toolbar">
+        <button id="btnLeftClick">Click trai</button>
+        <button id="btnRightClick">Click phai</button>
+        <button id="btnScrollUp">Cuon len</button>
+        <button id="btnScrollDown">Cuon xuong</button>
+      </div>
+    </section>
+
+    <section class="tab-page" id="page-tasks">
+      <div class="section-title">Tac vu nhanh</div>
+      <div class="action-list">
+        <button class="action-btn" data-action="lock"><span class="emoji">🔒</span> Khoa man hinh</button>
+        <button class="action-btn" data-action="sleep"><span class="emoji">💤</span> Ngu (Sleep)</button>
+        <button class="action-btn" data-action="restart"><span class="emoji">🔄</span> Khoi dong lai</button>
+        <button class="action-btn" data-action="shutdown"><span class="emoji">⏻</span> Tat may</button>
+        <button class="action-btn" data-action="volume-up"><span class="emoji">🔊</span> Tang am luong</button>
+        <button class="action-btn" data-action="volume-down"><span class="emoji">🔉</span> Giam am luong</button>
+        <button class="action-btn" data-action="volume-mute"><span class="emoji">🔇</span> Tat tieng</button>
+        <button class="action-btn" data-action="gamepad-disable"><span class="emoji">🎮</span> Tat tay cam gan san (ROG Ally)</button>
+        <button class="action-btn" data-action="gamepad-enable"><span class="emoji">🎮</span> Bat lai tay cam gan san</button>
+        <button class="action-btn" data-action="screenshot"><span class="emoji">📷</span> Chup va tai anh man hinh</button>
+      </div>
+
+      <div class="section-title">Hen gio tat may</div>
+      <div class="control-toolbar">
+        <input type="text" id="scheduleMinutes" placeholder="So phut (vd: 30)" style="flex:2;" />
+        <button id="btnSchedule" style="flex:1;">Hen gio</button>
+        <button id="btnCancelSchedule" style="flex:1;" class="secondary">Huy hen</button>
+      </div>
+
+      <div class="section-title">Clipboard</div>
+      <div class="control-toolbar">
+        <button id="btnGetClipboard">Lay clipboard PC</button>
+      </div>
+      <textarea id="clipboardText" rows="3" style="width:100%; border-radius:10px; background:var(--panel-2); color:var(--text); border:1px solid var(--border); padding:10px;" placeholder="Noi dung se duoc dan vao PC"></textarea>
+      <div class="control-toolbar">
+        <button id="btnSetClipboard">Gui vao clipboard PC</button>
+      </div>
+
+      <div class="section-title">Mo ung dung / loi tat</div>
+      <div id="shortcutList"></div>
+      <div class="control-toolbar">
+        <input type="text" id="shortcutName" placeholder="Ten" style="flex:1;" />
+        <input type="text" id="shortcutPath" placeholder="Duong dan file .exe" style="flex:2;" />
+        <button id="btnAddShortcut" style="flex:1;">Them</button>
+      </div>
+    </section>
+
+    <section class="tab-page" id="page-log">
+      <div class="section-title">Nhat ky dang nhap (20 lan gan nhat)</div>
+      <div id="logList"></div>
+    </section>
+  </main>
+
+  <div class="tabs">
+    <button class="tab-btn active" data-tab="dashboard">📊<br/>Dashboard</button>
+    <button class="tab-btn" data-tab="control">🖥️<br/>Dieu khien</button>
+    <button class="tab-btn" data-tab="tasks">⚡<br/>Tac vu</button>
+    <button class="tab-btn" data-tab="log">📜<br/>Nhat ky</button>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script src="js/app.js"></script>
+</body>
+</html>
