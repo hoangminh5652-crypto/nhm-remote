@@ -20,13 +20,12 @@ public static class WebServerBuilder
 
         builder.Logging.ClearProviders();
 
-        var urls = new List<string> { $"http://127.0.0.1:{configService.Config.Port}" };
-        var tailscaleIp = TailscaleService.FindTailscaleIPv4();
-        if (tailscaleIp != null)
-        {
-            urls.Add($"http://{tailscaleIp}:{configService.Config.Port}");
-        }
-        builder.WebHost.UseUrls(urls.ToArray());
+        // Lang nghe tren moi dia chi mang (0.0.0.0) thay vi chi dia chi Tailscale phat hien
+        // luc khoi dong: Tailscale co the chua kip cap IP ngay khi app vua mo (tre nhip luc
+        // Windows khoi dong), neu chi bind dung dia chi do thi se bo lo va chi con localhost.
+        // Mat khau + khoa IP sau nhieu lan sai van la lop bao ve chinh.
+        var urls = new[] { $"http://0.0.0.0:{configService.Config.Port}" };
+        builder.WebHost.UseUrls(urls);
 
         builder.Services.AddSingleton(configService);
         builder.Services.AddSingleton(authService);

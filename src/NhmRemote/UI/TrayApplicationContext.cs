@@ -94,12 +94,9 @@ public class TrayApplicationContext : ApplicationContext
 
     private void CopyAddress()
     {
-        var url = _urls.FirstOrDefault(u => !u.Contains("127.0.0.1")) ?? _urls.FirstOrDefault() ?? "";
-        if (!string.IsNullOrEmpty(url))
-        {
-            Clipboard.SetText(url);
-            _trayIcon.ShowBalloonTip(2000, "NHM Remote", "Da sao chep dia chi truy cap.", ToolTipIcon.Info);
-        }
+        var url = TailscaleService.GetBestAccessUrl(_config.Config.Port);
+        Clipboard.SetText(url);
+        _trayIcon.ShowBalloonTip(2000, "NHM Remote", "Da sao chep dia chi truy cap.", ToolTipIcon.Info);
     }
 
     private void ChangePassword()

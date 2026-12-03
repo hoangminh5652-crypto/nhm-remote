@@ -103,11 +103,7 @@ public class MainForm : Form
         };
     }
 
-    private string BestUrl()
-    {
-        var tailscaleUrl = _urls.FirstOrDefault(u => !u.Contains("127.0.0.1"));
-        return tailscaleUrl ?? _urls.FirstOrDefault() ?? "";
-    }
+    private string BestUrl() => TailscaleService.GetBestAccessUrl(_config.Config.Port);
 
     private void RefreshQr()
     {

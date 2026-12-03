@@ -30,4 +30,14 @@ public static class TailscaleService
         // 100.64.0.0/10 => 100.64.0.0 - 100.127.255.255
         return bytes[0] == 100 && bytes[1] >= 64 && bytes[1] <= 127;
     }
+
+    /// <summary>
+    /// Dia chi tot nhat de hien thi/quet QR, tinh lai tai thoi diem goi (khong dung gia tri
+    /// cu luc khoi dong) vi Tailscale co the cap IP tre hon luc app vua mo.
+    /// </summary>
+    public static string GetBestAccessUrl(int port)
+    {
+        var ip = FindTailscaleIPv4();
+        return ip != null ? $"http://{ip}:{port}" : $"http://127.0.0.1:{port}";
+    }
 }
