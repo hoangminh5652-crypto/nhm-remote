@@ -31,6 +31,8 @@ jobs:
           New-Item -ItemType Directory -Force -Path release | Out-Null
           Copy-Item publish/app/NHM-Remote.exe release/
           Copy-Item publish/watchdog/NHM-Remote-Service.exe release/
+          Copy-Item publish/app/wwwroot release/wwwroot -Recurse
+          Copy-Item publish/app/Assets release/Assets -Recurse
 
       - name: Upload build artifacts
         uses: actions/upload-artifact@v4
